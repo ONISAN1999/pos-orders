@@ -1,1 +1,1 @@
-{"versionCode":29,"versionName":"4.5","build":86,"apk":"https://raw.githubusercontent.com/ONISAN1999/pos-orders/main/dist/POSOrders.apk","notes":"คีย์เองขั้นเดียว: พิมพ์ชื่อที่อยู่แล้วกด Enter หรือแตะการ์ด = เริ่มจับเวลาทันที · กล่องจำนวน ×2","at":"2026-11-04T03:20:05Z"}
+{"versionCode":30,"versionName":"4.6","build":90,"apk":"https://raw.githubusercontent.com/ONISAN1999/pos-orders/main/dist/POSOrders.apk","notes":"ใบสั่งครัวแสดงรหัสลูกค้า (Mobile Order) ที่หัว · ไม่โชว์บรรทัดนัด/มัดจำซ้ำเป็นรายการ","at":"2026-12-02T10:10:11Z"}
