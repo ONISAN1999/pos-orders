@@ -1098,7 +1098,8 @@ public class OrderBubbleService extends Service {
         big.setSingleLine(true); big.setEllipsize(android.text.TextUtils.TruncateAt.END);
         hc.addView(big);
         String meta = (o.no.isEmpty() ? "" : "#" + o.no + " · ") + (o.preAt > 0 ? "📅 นัด" + ("ส่ง".equals(o.preType) ? "ส่ง " : "รับ ") + o.preClock() + " น. (" + untilLabel(o.preAt) + ") · เริ่มเตรียม " : "สั่ง ") + clockOf(o.createdAt) + " น. · " + (o.by.equals("pos") ? "คีย์ที่เครื่อง" : "จากมือถือ")
-                + (o.status.equals(Order.ST_DONE) ? " · เสร็จแล้ว" : o.status.equals(Order.ST_CANCEL) ? " · ยกเลิกแล้ว" : "");
+                + (o.status.equals(Order.ST_DONE) ? " · เสร็จแล้ว" : o.status.equals(Order.ST_CANCEL) ? " · ยกเลิกแล้ว" : "")
+        for (String l0 : o.lines) if (l0.trim().startsWith("รหัสลูกค้า")) { int i0 = l0.indexOf(":"); if (i0 > 0) meta = "🛒 " + l0.substring(i0 + 1).trim() + " · " + meta; }
         TextView mt = text(this, meta, 13, false, 0xBFFFFFFF);
         mt.setPadding(0, dp(this, 3), 0, 0);
         hc.addView(mt);
@@ -1140,6 +1141,7 @@ public class OrderBubbleService extends Service {
             String t = line.trim();
             if (t.isEmpty()) continue;
             if (t.startsWith("ช่องทางชำระ") || t.startsWith("สถานะ") || t.startsWith("ยอดรวม")) continue;
+            if (t.startsWith("นัดส่ง") || t.startsWith("นัดรับ") || t.startsWith("มัดจำ") || t.startsWith("รหัสลูกค้า")) continue;   // แสดงที่หัว/กล่องสรุปแล้ว
             if (t.startsWith("หมายเหตุ")) { int i = t.indexOf(":"); noteTxt = i > 0 ? t.substring(i + 1).trim() : t; continue; }
             final boolean changed = showDiff && !prevSet.contains(t);
             boolean ship = t.startsWith("ค่าส่ง") || t.startsWith("ส่งฟรี");
@@ -2199,7 +2201,7 @@ public class OrderBubbleService extends Service {
         String noteTxt = null; int count = 0;
         for (String line : o.lines) {
             String t = line.trim();
-            if (t.isEmpty() || t.startsWith("ช่องทางชำระ") || t.startsWith("สถานะ") || t.startsWith("ยอดรวม") || t.startsWith("นัด") || t.startsWith("มัดจำ")) continue;
+            if (t.isEmpty() || t.startsWith("ช่องทางชำระ") || t.startsWith("สถานะ") || t.startsWith("ยอดรวม") || t.startsWith("นัด") || t.startsWith("มัดจำ") || t.startsWith("รหัสลูกค้า")) continue;
             if (t.startsWith("หมายเหตุ")) { int i = t.indexOf(":"); noteTxt = i > 0 ? t.substring(i + 1).trim() : t; continue; }
             boolean ship = t.startsWith("ค่าส่ง") || t.startsWith("ส่งฟรี");
             String name = t, qty = "1", price = "", note = "";
