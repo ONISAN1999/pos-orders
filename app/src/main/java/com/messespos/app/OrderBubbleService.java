@@ -1098,7 +1098,7 @@ public class OrderBubbleService extends Service {
         big.setSingleLine(true); big.setEllipsize(android.text.TextUtils.TruncateAt.END);
         hc.addView(big);
         String meta = (o.no.isEmpty() ? "" : "#" + o.no + " · ") + (o.preAt > 0 ? "📅 นัด" + ("ส่ง".equals(o.preType) ? "ส่ง " : "รับ ") + o.preClock() + " น. (" + untilLabel(o.preAt) + ") · เริ่มเตรียม " : "สั่ง ") + clockOf(o.createdAt) + " น. · " + (o.by.equals("pos") ? "คีย์ที่เครื่อง" : "จากมือถือ")
-                + (o.status.equals(Order.ST_DONE) ? " · เสร็จแล้ว" : o.status.equals(Order.ST_CANCEL) ? " · ยกเลิกแล้ว" : "")
+                + (o.status.equals(Order.ST_DONE) ? " · เสร็จแล้ว" : o.status.equals(Order.ST_CANCEL) ? " · ยกเลิกแล้ว" : "");
         for (String l0 : o.lines) if (l0.trim().startsWith("รหัสลูกค้า")) { int i0 = l0.indexOf(":"); if (i0 > 0) meta = "🛒 " + l0.substring(i0 + 1).trim() + " · " + meta; }
         TextView mt = text(this, meta, 13, false, 0xBFFFFFFF);
         mt.setPadding(0, dp(this, 3), 0, 0);
