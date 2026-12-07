@@ -1,1 +1,1 @@
-{"versionCode":30,"versionName":"4.6","build":90,"apk":"https://raw.githubusercontent.com/ONISAN1999/pos-orders/main/dist/POSOrders.apk","notes":"ใบสั่งครัวแสดงรหัสลูกค้า (Mobile Order) ที่หัว · ไม่โชว์บรรทัดนัด/มัดจำซ้ำเป็นรายการ","at":"2026-12-02T10:10:11Z"}
+{"versionCode":31,"versionName":"4.7","build":93,"apk":"https://raw.githubusercontent.com/ONISAN1999/pos-orders/main/dist/POSOrders.apk","notes":"ฟองม่วง 📅 แสดงพรีออเดอร์ที่ใกล้ถึง (นัดภายใน 3 ชม.) พร้อมเวลานัดและนับถอยหลัง แตะเพื่อดูรายละเอียด","at":"2026-12-07T09:06:33Z"}
