@@ -386,7 +386,7 @@ public class OrderBubbleService extends Service {
             childViews.add(outer);
             childParams.add(p);
             wm.addView(outer, p);
-            if (!expanded) outer.setVisibility(View.GONE);
+            if (!expanded || bubblesHidden) outer.setVisibility(View.GONE);
             bindChild(outer, o);
         }
         layoutChildren();
@@ -801,6 +801,7 @@ public class OrderBubbleService extends Service {
 
     /** เปิดหน้าจอทำงานที่แท็บที่ระบุ */
     private void openWorkspace(int t) {
+        if (bubblesHidden) return;   // กำลังสอนตำแหน่ง/คีย์อัตโนมัติ — ห้ามเปิดหน้าทับ
         closePanel();
         tab = t;
         DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -1248,6 +1249,13 @@ public class OrderBubbleService extends Service {
         LinearLayout.LayoutParams cal = lpw(1); cal.leftMargin = dp(this, 8);
         Fx.onCopyTap(cpA, () -> copy(o.text.isEmpty() ? joinLines(o) : o.text, "คัดลอกออเดอร์แล้ว"));
         r1.addView(cpA, cal);
+        if (!o.isClosed()) {
+            TextView akB = lbtnColor("🤖 คีย์เข้า POS", PURPLE, WHITE, 0);
+            akB.setTextSize(13.5f); akB.setPadding(dp(this, 10), dp(this, 9), dp(this, 10), dp(this, 9));
+            LinearLayout.LayoutParams akl = lpw(1); akl.leftMargin = dp(this, 8);
+            Fx.onTap(akB, () -> autoKeyOrder(o));
+            r1.addView(akB, akl);
+        }
         right.addView(r1, lp(MATCH, dp(this, 46)));
 
         LinearLayout r2 = row(this);
@@ -1842,6 +1850,80 @@ public class OrderBubbleService extends Service {
         LinearLayout.LayoutParams pml = lp(MATCH, WRAP); pml.bottomMargin = dp(this, 14);
         body.addView(pm, pml);
 
+        // ---- 🤖 คีย์เข้า Wongnai POS อัตโนมัติ (จำตำแหน่ง) ----
+        {
+            final AutoKey a = ak();
+            LinearLayout kb = col(this);
+            kb.setBackground(card(14));
+            kb.setPadding(dp(this, 16), dp(this, 12), dp(this, 14), dp(this, 12));
+            LinearLayout kh = row(this);
+            LinearLayout khc = col(this);
+            khc.addView(text(this, "🤖 คีย์เข้า Wongnai POS อัตโนมัติ (จำตำแหน่ง)", 14.5f, true, TXT));
+            khc.addView(text(this, "จอเครื่องนี้ " + a.screenKey() + " · ตำแหน่งเก็บแยกตามเครื่อง · แอปไม่กดชำระเงินให้", 12, false, MUTED));
+            kh.addView(khc, lpw(1));
+            boolean accOn = a.accessOn();
+            TextView acc = lchip(accOn ? "✅ สิทธิ์แตะจอ: เปิดแล้ว" : "⚠️ เปิดสิทธิ์แตะจอ", accOn ? GREEN_SOFT : ORANGE, accOn ? GREEN_C : WHITE);
+            Fx.onTap(acc, () -> { closePanel(); a.openAccessSettings(); });
+            kh.addView(acc);
+            kb.addView(kh, lp(MATCH, WRAP));
+
+            LinearLayout k1 = row(this);
+            k1.setPadding(0, dp(this, 10), 0, 0);
+            TextView g1 = lchip((a.hasGrid() ? "✅ " : "① ") + "กรอบตารางเมนู", a.hasGrid() ? GREEN_SOFT : PURPLE, a.hasGrid() ? GREEN_C : WHITE);
+            Fx.onTap(g1, () -> { closePanel(); a.teachGrid(); });
+            k1.addView(g1);
+            TextView g2 = lchip((a.hasPop() ? "✅ " : "② ") + "ปุ่มในป๊อปอัปตัวเลือก", a.hasPop() ? GREEN_SOFT : PURPLE, a.hasPop() ? GREEN_C : WHITE);
+            LinearLayout.LayoutParams g2l = lp(WRAP, WRAP); g2l.leftMargin = dp(this, 6);
+            Fx.onTap(g2, () -> { closePanel(); a.teachPop(); });
+            k1.addView(g2, g2l);
+            int ns = a.seqCount("start"), ne = a.seqCount("end");
+            TextView g3 = lchip("▶ เริ่มบิล" + (ns > 0 ? " (" + ns + " จุด)" : " (ไม่บังคับ)"), ns > 0 ? GREEN_SOFT : 0xFFF1F2F5, ns > 0 ? GREEN_C : TXT);
+            LinearLayout.LayoutParams g3l = lp(WRAP, WRAP); g3l.leftMargin = dp(this, 6);
+            Fx.onTap(g3, () -> { closePanel(); a.teachSeq("start", "▶ เริ่มบิล", "เปิดหน้าสั่งและชำระเงินของ Wongnai POS (บิลว่าง) — จะสอนจุดที่ต้องกดก่อนคีย์เมนู เช่น เลือก \"เดลิเวอรี\""); });
+            k1.addView(g3, g3l);
+            TextView g4 = lchip("⏹ จบบิล" + (ne > 0 ? " (" + ne + " จุด)" : " (ไม่บังคับ)"), ne > 0 ? GREEN_SOFT : 0xFFF1F2F5, ne > 0 ? GREEN_C : TXT);
+            LinearLayout.LayoutParams g4l = lp(WRAP, WRAP); g4l.leftMargin = dp(this, 6);
+            Fx.onTap(g4, () -> { closePanel(); a.teachSeq("end", "⏹ จบบิล", "เปิดหน้าสั่งและชำระเงินของ Wongnai POS — จะสอนจุดที่ต้องกดหลังคีย์เมนูครบ เช่น \"ส่งค้างไว้\" (ห้ามสอนปุ่มชำระเงิน)"); });
+            k1.addView(g4, g4l);
+            kb.addView(k1, lp(MATCH, WRAP));
+
+            for (int pi = 0; pi < a.pageCount(); pi++) {
+                final int pidx = pi;
+                LinearLayout pr = row(this);
+                pr.setPadding(0, dp(this, 10), 0, 0);
+                LinearLayout pc = col(this);
+                pc.addView(text(this, "③ " + a.pageLabel(pi), 13.5f, true, TXT));
+                TextView pmn = text(this, a.pageMenus(pi), 11.5f, false, MUTED);
+                pmn.setMaxLines(3);
+                pc.addView(pmn);
+                pr.addView(pc, lpw(1));
+                TextView re = lchip("สอนใหม่", 0xFFF1F2F5, TXT);
+                Fx.onTap(re, () -> { closePanel(); a.teachPage(pidx); });
+                pr.addView(re);
+                TextView rm = lchip("ลบ", RED_SOFT, RED_C);
+                LinearLayout.LayoutParams rml = lp(WRAP, WRAP); rml.leftMargin = dp(this, 6);
+                Fx.onTap(rm, () -> { a.removePage(pidx); openWorkspace(T_SET); });
+                pr.addView(rm, rml);
+                kb.addView(pr, lp(MATCH, WRAP));
+            }
+            LinearLayout k2 = row(this);
+            k2.setPadding(0, dp(this, 10), 0, 0);
+            TextView addp = lchip("③ ＋ สอนหมวดเมนู (ผูกเมนูกับช่อง)", PURPLE, WHITE);
+            Fx.onTap(addp, () -> { closePanel(); a.teachPage(-1); });
+            k2.addView(addp);
+            k2.addView(text(this, "   ความเร็วแตะ", 12, false, MUTED));
+            for (int v : new int[]{400, 600, 900}) {
+                final int vv = v;
+                TextView sc = lchip((v / 1000f) + " วิ", a.speed() == v ? PURPLE : 0xFFF1F2F5, a.speed() == v ? WHITE : TXT);
+                LinearLayout.LayoutParams scl = lp(WRAP, WRAP); scl.leftMargin = dp(this, 6);
+                Fx.onTap(sc, () -> { a.setSpeed(vv); openWorkspace(T_SET); });
+                k2.addView(sc, scl);
+            }
+            kb.addView(k2, lp(MATCH, WRAP));
+            LinearLayout.LayoutParams kbl = lp(MATCH, WRAP); kbl.bottomMargin = dp(this, 14);
+            body.addView(kb, kbl);
+        }
+
         // ---- อัปเดตแอป (บนสุด) ----
         LinearLayout ub = row(this);
         ub.setBackground(upd ? glass(this, ORANGE_SOFT, 14, ORANGE) : card(14));
@@ -2053,6 +2135,7 @@ public class OrderBubbleService extends Service {
 
     /** ป๊อปอัปม่วง "ถึงเวลาเตรียมพรีออเดอร์" */
     private void openPrePopup(final Order o) {
+        if (bubblesHidden) { Toast.makeText(this, "📅 ถึงเวลาเตรียมพรีออเดอร์ " + o.place, Toast.LENGTH_LONG).show(); return; }
         if (panel != null && tab == T_ADD) {   // กำลังคีย์อยู่ → ไม่ปิดหน้า แค่เตือน
             Toast.makeText(this, "📅 ถึงเวลาเตรียมพรีออเดอร์ " + o.place + " นัด " + o.preClock() + " — แตะฟองเพื่อรับ", Toast.LENGTH_LONG).show();
             return;
@@ -2322,6 +2405,7 @@ public class OrderBubbleService extends Service {
     }
 
     private void openHarvest() {
+        if (bubblesHidden) return;
         closePanel();
         harvestPanel = true;
         panel = col(this);
@@ -2357,6 +2441,39 @@ public class OrderBubbleService extends Service {
         panel.addView(ok, okl);
 
         showPanel();
+    }
+
+
+    /* ================= 🤖 คีย์เข้า Wongnai POS อัตโนมัติ ================= */
+    private AutoKey akObj;
+    private boolean bubblesHidden = false;
+    private AutoKey ak() {
+        if (akObj == null) {
+            akObj = new AutoKey(this, wm, ui, wtype(), new AutoKey.Host() {
+                @Override public void bubbles(boolean show) { setBubblesShown(show); }
+                @Override public void done() { ui.postDelayed(() -> { if (!bubblesHidden && panel == null) openWorkspace(T_SET); }, 150); }
+                @Override public List<String> orderNames() {
+                    List<String> out = new ArrayList<>();
+                    for (Order o : orders) for (AutoKey.Item it : AutoKey.parse(o.lines)) if (!out.contains(it.name)) out.add(it.name);
+                    return out;
+                }
+            });
+            akObj.refreshWeb(null);
+        }
+        return akObj;
+    }
+    /** ซ่อน/แสดงฟองลอยทั้งหมด (ตอนสอนตำแหน่ง/กำลังคีย์ ฟองต้องไม่บังจุดแตะ) */
+    private void setBubblesShown(boolean show) {
+        bubblesHidden = !show;
+        int v = show ? View.VISIBLE : View.GONE;
+        if (mainBubble != null) mainBubble.setVisibility(v);
+        if (listBubble != null) listBubble.setVisibility(v);
+        for (View cv : childViews) cv.setVisibility(show && expanded ? View.VISIBLE : View.GONE);
+    }
+    private void autoKeyOrder(Order o) {
+        closePanel();
+        boolean ok = ak().run(o.lines, (o.no.isEmpty() ? "" : "#" + o.no + " ") + o.place);
+        if (!ok && !bubblesHidden) { selId = o.id; ui.postDelayed(() -> { if (panel == null) openWorkspace(T_ORDERS); }, 300); }
     }
 
     private void closePanel() {
