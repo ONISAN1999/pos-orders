@@ -337,8 +337,9 @@ public class OrderBubbleService extends Service {
     private String childSig = "";
     private void rebuildChildren() {
         StringBuilder sig = new StringBuilder();
-        for (Order o : orders) if (!o.isClosed() && !o.isPre()) sig.append(o.id).append('|');
-        if (sig.toString().equals(childSig) && childViews.size() == activeOrders().size()) { refreshClocks(); refreshMain(); return; }
+        List<Order> bub = bubbleOrders();
+        for (Order o : bub) sig.append(o.isPre() ? "P" : "").append(o.id).append('|');
+        if (sig.toString().equals(childSig) && childViews.size() == bub.size()) { refreshClocks(); refreshMain(); return; }
         childSig = sig.toString();
         for (View v : childViews) { stopPulse(v); try { wm.removeView(v); } catch (Exception ignored) {} }
         childViews.clear();
@@ -346,8 +347,7 @@ public class OrderBubbleService extends Service {
 
         int win = dp(this, CHILD_WIN);
         int s = dp(this, CHILD_DP);
-        for (Order o : orders) {
-            if (o.isClosed() || o.isPre()) continue;
+        for (Order o : bub) {
 
             // หน้าต่างนอก (โปร่ง) → วงกลมข้างใน (เต้นได้โดยไม่โดนตัดขอบ)
             android.widget.FrameLayout outer = new android.widget.FrameLayout(this);
@@ -402,6 +402,24 @@ public class OrderBubbleService extends Service {
         TextView sub = (TextView) c.getChildAt(1);
         boolean unread = unreadIds.contains(o.id);
         boolean edited = o.needsAck();
+        if (o.isPre()) {   // ฟองม่วง: พรีออเดอร์ที่ใกล้ถึงเวลานัด
+            long left = o.preAt - Cloud.now();
+            long mins = Math.abs(left) / 60000L;
+            boolean over = left < 0;
+            GradientDrawable pg = new GradientDrawable();
+            pg.setShape(GradientDrawable.OVAL);
+            pg.setColor(0xFFF7F4FF);
+            ring.setVisibility(View.VISIBLE);
+            ring.set(over ? 1f : Math.max(0.03f, 1f - left / (float) PRE_SOON_MS), over ? 0xFFEF4444 : 0xFF7C3AED, 0xFFE4DAFF);
+            num.setText(o.preClock());
+            num.setTextSize(15);
+            num.setTextColor(over ? 0xFFEF4444 : 0xFF7C3AED);
+            sub.setText(over ? "📅 เลยเวลา" : "📅 อีก " + (mins >= 60 ? (mins / 60) + "ชม." + (mins % 60 > 0 ? (mins % 60) : "") : mins + "น."));
+            sub.setTextColor(over ? 0xFFEF4444 : 0xFF7C3AED);
+            disc.setBackground(pg);
+            stopPulse(disc);
+            return;
+        }
         int m = o.waitedMin();
         String who = !o.no.isEmpty() ? "#" + o.no : o.place.isEmpty() ? "" : (o.place.length() > 9 ? o.place.substring(0, 9) + "…" : o.place);
 
@@ -574,7 +592,7 @@ public class OrderBubbleService extends Service {
     };
 
     private void refreshClocks() {
-        List<Order> act = activeOrders();
+        List<Order> act = bubbleOrders();
         for (int i = 0; i < childViews.size() && i < act.size(); i++) bindChild(childViews.get(i), act.get(i));
     }
 
@@ -604,6 +622,22 @@ public class OrderBubbleService extends Service {
                 nm.notify(5000 + Math.abs(o.id.hashCode() % 1000), n);
             } catch (Exception ignored) {}
         }
+    }
+
+    /** พรีออเดอร์ที่ "ใกล้ถึง" = นัดภายใน 3 ชม. ข้างหน้า (หรือเลยเวลาแล้วแต่ยังไม่เริ่ม) → โชว์เป็นฟองม่วง */
+    private static final long PRE_SOON_MS = 3 * 3600000L;
+    private List<Order> soonPre() {
+        List<Order> a = new ArrayList<>();
+        long now = Cloud.now();
+        for (Order o : orders) if (o.isPre() && o.preAt > 0 && o.preAt - now <= PRE_SOON_MS) a.add(o);
+        java.util.Collections.sort(a, (x, y) -> Long.compare(x.preAt, y.preAt));
+        return a;
+    }
+    /** ฟองย่อยทั้งหมด: ออเดอร์ที่กำลังทำ + พรีออเดอร์ที่ใกล้ถึง */
+    private List<Order> bubbleOrders() {
+        List<Order> a = activeOrders();
+        a.addAll(soonPre());
+        return a;
     }
 
     private List<Order> activeOrders() {
