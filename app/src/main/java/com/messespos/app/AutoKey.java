@@ -107,7 +107,31 @@ public class AutoKey {
 
     /** หาเมนูในหมวดที่สอนไว้ → {หมวด, ช่อง} หรือ null
      *  ลำดับ: ตรงตัว → ตรงแบบย่อ → ตรงเมื่อตัดป้าย [..] ออก (ต้องเจอเมนูเดียว ไม่เดาจากคำที่ซ้อนกัน) */
+    /** ชื่อเมนูใน Messes ที่เรียกต่างจากใน Wongnai POS (ชื่อย่อ → ชื่อใน POS) */
+    private static final Map<String, String> ALIAS = new HashMap<>();
+    static {
+        ALIAS.put(key("ข้าว 1 ถุง"), "ข้าวเปล่า");
+        ALIAS.put(key("โค้กแก้วโอ่ง"), "โค้กโอ่ง");
+    }
+
     private int[] find(String name) {
+        int[] r = find0(name);
+        if (r == null) { String a = ALIAS.get(key(name)); if (a != null) r = find0(a); }
+        return r;
+    }
+
+    /** ชื่อนี้ซ้ำกับเมนูบนเว็บ/ชื่อเทียบเท่าอยู่แล้วไหม (ไม่ต้องถามให้ผูกซ้ำ) */
+    private boolean knownName(String name) {
+        String k = key(name), kt = keyNoTag(name);
+        if (ALIAS.containsKey(k)) return true;
+        for (String w : webNames) {
+            String kk = key(w), kkt = keyNoTag(w);
+            if (kk.equals(k) || (k.length() >= 4 && !kkt.isEmpty() && (kkt.equals(k) || kk.equals(kt)))) return true;
+        }
+        return false;
+    }
+
+    private int[] find0(String name) {
         String n = norm(name), k = key(name), kt = keyNoTag(name);
         JSONArray ps = pages();
         int[] exact = null, loose = null; String exactN = "", looseN = ""; int looseCount = 0;
@@ -334,7 +358,7 @@ public class AutoKey {
             cand = new ArrayList<>();
             for (String n : webNames) if (!taken.contains(n) && !cand.contains(n)) cand.add(n);
             List<String> opts = allOptNames();
-            for (String n0 : host.orderNames()) { String n = norm(n0); if (!n.isEmpty() && !taken.contains(n) && !cand.contains(n) && !opts.contains(n)) cand.add(n); }
+            for (String n0 : host.orderNames()) { String n = norm(n0); if (!n.isEmpty() && !taken.contains(n) && !cand.contains(n) && !opts.contains(n) && !knownName(n)) cand.add(n); }
             openOv();
         });
     }
