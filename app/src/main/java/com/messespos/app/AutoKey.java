@@ -246,6 +246,8 @@ public class AutoKey {
     private int mode;
     private final List<float[]> pts = new ArrayList<>();
     private int cols = 5, rows = 4;
+    private float gx0, gy0, gdx, gdy;   // กรอบตารางที่กำลังปรับ (ช่องแรก + ระยะห่าง)
+    private boolean gridSet = false;
     private String seqKey = "", seqTitle = "";
     // สอนหมวด
     private int pageIdx = -1;
@@ -306,6 +308,8 @@ public class AutoKey {
             mode = M_GRID; pts.clear();
             JSONObject g = d().optJSONObject("grid");
             cols = g == null ? 5 : g.optInt("cols", 5); rows = g == null ? 4 : g.optInt("rows", 4);
+            gridSet = g != null;   // มีกรอบเดิม → เปิดมาปรับละเอียดต่อได้เลย
+            if (g != null) { gx0 = (float) g.optDouble("x0"); gy0 = (float) g.optDouble("y0"); gdx = (float) g.optDouble("dx"); gdy = (float) g.optDouble("dy"); }
             openOv();
         });
     }
@@ -402,6 +406,7 @@ public class AutoKey {
     private String prompt() {
         switch (mode) {
             case M_GRID:
+                if (gridSet) return "ปรับให้กรอบม่วงตรงช่อง: ลูกศร = เลื่อนทั้งตาราง · ↔ ↕ = ระยะห่างช่อง — แล้วกด ✓ บันทึก (↶ = แตะ 3 จุดใหม่)";
                 if (pts.size() == 0) return "① แตะกลาง \"ช่องเมนูแรก\" (ซ้ายบน)";
                 if (pts.size() == 1) return "② แตะกลาง \"ช่องขวาสุดของแถวแรก\"";
                 if (pts.size() == 2) return "③ แตะกลาง \"ช่องแรกของแถวที่ 2\"";
@@ -424,6 +429,7 @@ public class AutoKey {
     private void rebuildBar() {
         if (ov == null) return;
         if (bar != null) ov.removeView(bar);
+        LinearLayout wrap = col(c);
         bar = row(c);
         bar.setBackground(glass(c, DARK, 14, 0));
         bar.setPadding(dp(c, 14), dp(c, 9), dp(c, 10), dp(c, 9));
@@ -434,9 +440,9 @@ public class AutoKey {
         bar.addView(pr, lpw(1));
 
         if (mode == M_GRID) {
-            TextView c1 = pbtn("ช่อง/แถว −", 0xFF3A4150); Fx.onTap(c1, () -> { cols = Math.max(2, cols - 1); refresh(); }); bar.addView(c1);
+            TextView c1 = pbtn("ช่อง/แถว −", 0xFF3A4150); Fx.onTap(c1, () -> { setCols(cols - 1); refresh(); }); bar.addView(c1);
             TextView cv = pbtn(String.valueOf(cols), PURPLE); bar.addView(cv);
-            TextView c2 = pbtn("+", 0xFF3A4150); Fx.onTap(c2, () -> { cols = Math.min(10, cols + 1); refresh(); }); bar.addView(c2);
+            TextView c2 = pbtn("+", 0xFF3A4150); Fx.onTap(c2, () -> { setCols(cols + 1); refresh(); }); bar.addView(c2);
             TextView r1 = pbtn("แถว −", 0xFF3A4150); Fx.onTap(r1, () -> { rows = Math.max(1, rows - 1); refresh(); }); bar.addView(r1);
             TextView rv = pbtn(String.valueOf(rows), PURPLE); bar.addView(rv);
             TextView r2 = pbtn("+", 0xFF3A4150); Fx.onTap(r2, () -> { rows = Math.min(8, rows + 1); refresh(); }); bar.addView(r2);
@@ -466,7 +472,41 @@ public class AutoKey {
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(MATCH, WRAP);
         bl.gravity = barTop ? Gravity.TOP : Gravity.BOTTOM;
         bl.leftMargin = bl.rightMargin = dp(c, 10); bl.topMargin = bl.bottomMargin = dp(c, 8);
+        if (mode == M_GRID && gridSet) {
+            LinearLayout adj = row(c);
+            adj.setBackground(glass(c, DARK, 14, 0));
+            adj.setPadding(dp(c, 14), dp(c, 8), dp(c, 10), dp(c, 8));
+            adj.setGravity(Gravity.CENTER_VERTICAL);
+            adj.setClickable(true);
+            adj.addView(text(c, "เลื่อนตาราง", 12.5f, true, 0xFFBFC5D0));
+            adj.addView(nudge("◀", -3, 0, 0, 0)); adj.addView(nudge("▶", 3, 0, 0, 0)); adj.addView(nudge("▲", 0, -3, 0, 0)); adj.addView(nudge("▼", 0, 3, 0, 0));
+            TextView s1 = text(c, "     ระยะห่างแนวนอน ↔", 12.5f, true, 0xFFBFC5D0); adj.addView(s1);
+            adj.addView(nudge("แคบ −", 0, 0, -1, 0)); adj.addView(nudge("กว้าง +", 0, 0, 1, 0));
+            TextView s2 = text(c, "     ระยะห่างแนวตั้ง ↕", 12.5f, true, 0xFFBFC5D0); adj.addView(s2);
+            adj.addView(nudge("แคบ −", 0, 0, 0, -1)); adj.addView(nudge("กว้าง +", 0, 0, 0, 1));
+            LinearLayout.LayoutParams al = lp(MATCH, WRAP); al.bottomMargin = dp(c, 6);
+            wrap.addView(adj, al);
+        }
+        wrap.addView(bar, lp(MATCH, WRAP));
+        bar = wrap;
         ov.addView(bar, bl);
+    }
+
+    private void setCols(int n) {
+        n = Math.max(2, Math.min(10, n));
+        if (gridSet && cols > 1) { float w = gdx * (cols - 1); gdx = w / (n - 1); }   // คงความกว้างรวมของตารางไว้
+        cols = n;
+    }
+
+    /** ปุ่มปรับละเอียด (กดค้างไม่ได้ แต่กดรัว ๆ ได้ ไม่มีหน่วง) */
+    private TextView nudge(String label, final float mx, final float my, final float sx, final float sy) {
+        TextView t = pbtn(label, 0xFF3A4150);
+        t.setOnClickListener(v -> {
+            gx0 += mx; gy0 += my;
+            gdx = Math.max(20, gdx + sx); gdy = Math.max(20, gdy + sy);
+            if (draw != null) draw.invalidate();
+        });
+        return t;
     }
 
     private void refresh() { rebuildBar(); if (draw != null) draw.invalidate(); }
@@ -474,7 +514,13 @@ public class AutoKey {
     private void onTap(float x, float y) {
         switch (mode) {
             case M_GRID:
+                if (gridSet) break;
                 if (pts.size() < 3) pts.add(new float[]{ x, y });
+                if (pts.size() == 3) {
+                    gx0 = pts.get(0)[0]; gy0 = pts.get(0)[1];
+                    gdx = (pts.get(1)[0] - pts.get(0)[0]) / Math.max(1, cols - 1); gdy = pts.get(2)[1] - pts.get(0)[1];
+                    gridSet = true;
+                }
                 break;
             case M_PAGE:
                 if (tabPt == null) { tabPt = new float[]{ x, y }; break; }
@@ -524,7 +570,8 @@ public class AutoKey {
                 if (i >= 0) candI = i;
             } else if (candI > 0) candI--;
             else tabPt = null;
-        } else if (!pts.isEmpty()) pts.remove(pts.size() - 1);
+        } else if (mode == M_GRID && gridSet) { gridSet = false; pts.clear(); }
+        else if (!pts.isEmpty()) pts.remove(pts.size() - 1);
         refresh();
     }
 
@@ -533,11 +580,11 @@ public class AutoKey {
     private void saveTeach() {
         try {
             if (mode == M_GRID) {
-                if (pts.size() < 3) { Toast.makeText(c, "แตะให้ครบ 3 จุดก่อน", Toast.LENGTH_SHORT).show(); return; }
-                float dx = (pts.get(1)[0] - pts.get(0)[0]) / Math.max(1, cols - 1), dy = pts.get(2)[1] - pts.get(0)[1];
+                if (!gridSet) { Toast.makeText(c, "แตะให้ครบ 3 จุดก่อน", Toast.LENGTH_SHORT).show(); return; }
+                float dx = gdx, dy = gdy;
                 if (dx < 20 || dy < 20) { Toast.makeText(c, "ระยะห่างช่องน้อยเกินไป — ลองแตะใหม่", Toast.LENGTH_LONG).show(); return; }
                 JSONObject g = new JSONObject();
-                g.put("x0", (double) pts.get(0)[0]); g.put("y0", (double) pts.get(0)[1]); g.put("dx", (double) dx); g.put("dy", (double) dy); g.put("cols", cols); g.put("rows", rows);
+                g.put("x0", (double) gx0); g.put("y0", (double) gy0); g.put("dx", (double) dx); g.put("dy", (double) dy); g.put("cols", cols); g.put("rows", rows);
                 d().put("grid", g);
             } else if (mode == M_PAGE) {
                 if (tabPt == null || binds.isEmpty()) { Toast.makeText(c, "ยังไม่ได้ผูกเมนูเลย", Toast.LENGTH_SHORT).show(); return; }
@@ -647,11 +694,8 @@ public class AutoKey {
             getLocationOnScreen(loc);
             cv.drawColor((veilA << 24) | 0x1F2430);
             if (mode == M_GRID) {
-                if (pts.size() >= 3) {
-                    float dx = (pts.get(1)[0] - pts.get(0)[0]) / Math.max(1, cols - 1), dy = pts.get(2)[1] - pts.get(0)[1];
-                    cells(cv, pts.get(0)[0], pts.get(0)[1], dx, dy, cols, rows, false);
-                }
-                for (int i = 0; i < pts.size(); i++) pin(cv, pts.get(i), String.valueOf(i + 1), ORANGE);
+                if (gridSet) cells(cv, gx0, gy0, gdx, gdy, cols, rows, false);
+                else for (int i = 0; i < pts.size(); i++) pin(cv, pts.get(i), String.valueOf(i + 1), ORANGE);
             } else if (mode == M_PAGE) {
                 JSONObject g = d().optJSONObject("grid");
                 if (g != null) cells(cv, (float) g.optDouble("x0"), (float) g.optDouble("y0"), (float) g.optDouble("dx"), (float) g.optDouble("dy"), g.optInt("cols", 5), g.optInt("rows", 4), true);
