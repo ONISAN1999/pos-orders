@@ -347,7 +347,7 @@ public class AutoKey {
         arm("กดเลือกหมวดที่จะสอนใน Wongnai POS ให้เห็นเมนูของหมวดนั้นก่อน", () -> {
             mode = M_PAGE; pageIdx = idx; tabPt = null; binds.clear(); bindOrder.clear(); popFlag.clear(); candI = 0;
             web();
-            candCat = idx >= 0 ? pageCat(idx) : "";   // สอนใหม่ → ถามเฉพาะเมนูของหมวดเดิม · หมวดใหม่ → เลือกหมวดจากปุ่มบนแถบ
+            candCat = !presetCat.isEmpty() ? presetCat : idx >= 0 ? pageCat(idx) : ""; presetCat = "";   // สอนใหม่ → ถามเฉพาะเมนูของหมวดเดิม · หมวดใหม่ → เลือกหมวดจากปุ่มบนแถบ
             buildCand();
             openOv();
         });
@@ -423,6 +423,42 @@ public class AutoKey {
         }
         return out;
     }
+
+    public List<String> cats() { web(); return new ArrayList<>(webCats); }
+
+    /** เมนูของหมวดนี้ → {ชื่อ, "ช่อง N" หรือ "" ถ้ายังไม่ผูก, "1" ถ้ามีป๊อปอัป} */
+    public List<String[]> catItems(String cat) {
+        web();
+        List<String[]> out = new ArrayList<>();
+        for (String n : webNames) {
+            if (!cat.equals(webCat.get(n))) continue;
+            int[] at = find(n);
+            out.add(new String[]{ n, at == null ? "" : "ช่อง " + (at[1] + 1), hasPopup(n) ? "1" : "0" });
+        }
+        return out;
+    }
+
+    /** หน้าที่สอนไว้ของหมวดนี้ (-1 = ยังไม่เคยสอน) */
+    public int pageOfCat(String cat) {
+        for (int i = 0; i < pageCount(); i++) if (cat.equals(pageCat(i))) return i;
+        return -1;
+    }
+
+    public List<Integer> otherPages() {
+        List<Integer> out = new ArrayList<>();
+        for (int i = 0; i < pageCount(); i++) if (pageCat(i).isEmpty()) out.add(i);
+        return out;
+    }
+
+    public int boundCount() {
+        int n = 0;
+        JSONArray ps = pages();
+        for (int i = 0; i < ps.length(); i++) { JSONObject cells = ps.optJSONObject(i) == null ? null : ps.optJSONObject(i).optJSONObject("cells"); if (cells != null) n += cells.length(); }
+        return n;
+    }
+
+    public void teachPage(final int idx, final String cat) { presetCat = cat == null ? "" : cat; teachPage(idx); }
+    private String presetCat = "";
 
     public void teachPop() {
         arm("แตะเมนูที่มีตัวเลือก (เช่น กุ้งเผา 1 กิโล) ใน Wongnai POS ให้ป๊อปอัปเปิดค้างไว้ก่อน", () -> { mode = M_POP; pts.clear(); openOv(); });
