@@ -158,12 +158,13 @@ public class AutoKey {
 
     /* ---------- เมนูบนเว็บ (ชื่อ / หมวด / ตัวเลือก) ---------- */
     private List<String> webNames = new ArrayList<>();
+    private List<String> webCats = new ArrayList<>();   // ชื่อหมวดบนเว็บ ตามลำดับ
     private Map<String, String> webCat = new HashMap<>();
     private Map<String, List<String>> webOpts = new HashMap<>();
     private boolean webParsed = false;
 
     private void parseWeb() {
-        webNames = new ArrayList<>(); webCat = new HashMap<>(); webOpts = new HashMap<>();
+        webNames = new ArrayList<>(); webCat = new HashMap<>(); webOpts = new HashMap<>(); webCats = new ArrayList<>();
         try {
             JSONObject m = new JSONObject(Cloud.prefs(c).getString("ak_webmenu", "{}"));
             JSONArray cats = m.optJSONArray("cats");
@@ -174,6 +175,7 @@ public class AutoKey {
                     JSONObject it = its.optJSONObject(j); if (it == null) continue;
                     String n = norm(it.optString("name")); if (n.isEmpty()) continue;
                     webNames.add(n); webCat.put(n, cat.optString("name"));
+                    if (!webCats.contains(cat.optString("name"))) webCats.add(cat.optString("name"));
                     JSONArray os = it.optJSONArray("opts");
                     if (os != null && os.length() > 0) {
                         List<String> l = new ArrayList<>();
@@ -345,22 +347,81 @@ public class AutoKey {
         arm("กดเลือกหมวดที่จะสอนใน Wongnai POS ให้เห็นเมนูของหมวดนั้นก่อน", () -> {
             mode = M_PAGE; pageIdx = idx; tabPt = null; binds.clear(); bindOrder.clear(); popFlag.clear(); candI = 0;
             web();
-            // เมนูที่ยังไม่ได้ผูกกับหมวดอื่น
-            List<String> taken = new ArrayList<>();
-            JSONArray ps = pages();
-            for (int i = 0; i < ps.length(); i++) {
-                if (i == idx) continue;
-                JSONObject cells = ps.optJSONObject(i) == null ? null : ps.optJSONObject(i).optJSONObject("cells");
-                if (cells == null) continue;
-                java.util.Iterator<String> it = cells.keys();
-                while (it.hasNext()) taken.add(norm(cells.optString(it.next())));
-            }
-            cand = new ArrayList<>();
-            for (String n : webNames) if (!taken.contains(n) && !cand.contains(n)) cand.add(n);
-            List<String> opts = allOptNames();
-            for (String n0 : host.orderNames()) { String n = norm(n0); if (!n.isEmpty() && !taken.contains(n) && !cand.contains(n) && !opts.contains(n) && !knownName(n)) cand.add(n); }
+            candCat = idx >= 0 ? pageCat(idx) : "";   // สอนใหม่ → ถามเฉพาะเมนูของหมวดเดิม · หมวดใหม่ → เลือกหมวดจากปุ่มบนแถบ
+            buildCand();
             openOv();
         });
+    }
+
+    private String candCat = "";   // หมวดบนเว็บที่กำลังสอน ("" = ทุกหมวด)
+
+    /** รายชื่อเมนูที่จะถามให้ผูก: เฉพาะหมวดที่เลือก และยังไม่ถูกผูกในหมวดอื่น */
+    private void buildCand() {
+        web();
+        List<String> taken = new ArrayList<>();
+        JSONArray ps = pages();
+        for (int i = 0; i < ps.length(); i++) {
+            if (i == pageIdx) continue;
+            JSONObject cells = ps.optJSONObject(i) == null ? null : ps.optJSONObject(i).optJSONObject("cells");
+            if (cells == null) continue;
+            java.util.Iterator<String> it = cells.keys();
+            while (it.hasNext()) taken.add(norm(cells.optString(it.next())));
+        }
+        cand = new ArrayList<>();
+        for (String n : webNames) {
+            if (!candCat.isEmpty() && !candCat.equals(webCat.get(n))) continue;
+            if (!taken.contains(n) && !cand.contains(n)) cand.add(n);
+        }
+        if (candCat.isEmpty()) {   // ชื่อที่เจอในออเดอร์แต่ไม่มีบนเว็บ (ไม่รู้หมวด) → ถามเฉพาะตอนเลือก "ทุกหมวด"
+            List<String> opts = allOptNames();
+            for (String n0 : host.orderNames()) { String n = norm(n0); if (!n.isEmpty() && !taken.contains(n) && !cand.contains(n) && !opts.contains(n) && !knownName(n)) cand.add(n); }
+        }
+        candI = 0;
+    }
+
+    /** หมวดบนเว็บของหน้าที่สอนไว้ (ดูจากเมนูที่ผูก) */
+    private String pageCat(int idx) {
+        web();
+        JSONObject p = pages().optJSONObject(idx);
+        JSONObject cells = p == null ? null : p.optJSONObject("cells");
+        if (cells == null) return "";
+        Map<String, Integer> cnt = new HashMap<>(); String best = ""; int bestN = 0;
+        java.util.Iterator<String> it = cells.keys();
+        while (it.hasNext()) {
+            String v = webCat.get(norm(cells.optString(it.next())));
+            if (v == null) continue;
+            int n = (cnt.containsKey(v) ? cnt.get(v) : 0) + 1; cnt.put(v, n);
+            if (n > bestN) { bestN = n; best = v; }
+        }
+        return best;
+    }
+
+    /** เมนูที่ผูกไว้ในหมวดนี้ เรียงตามช่อง (ไว้แสดงเป็นรายการ) */
+    public List<String> pageMenuList(int idx) {
+        List<String> out = new ArrayList<>();
+        JSONObject p = pages().optJSONObject(idx);
+        JSONObject cells = p == null ? null : p.optJSONObject("cells");
+        if (cells == null) return out;
+        List<Integer> ks = new ArrayList<>();
+        java.util.Iterator<String> it = cells.keys();
+        while (it.hasNext()) { try { ks.add(Integer.parseInt(it.next())); } catch (Exception ignored) {} }
+        java.util.Collections.sort(ks);
+        for (int k : ks) { String n = cells.optString(String.valueOf(k)); out.add("ช่อง " + (k + 1) + " · " + n + (hasPopup(n) ? "  🪟" : "")); }
+        return out;
+    }
+
+    /** เมนูที่ยังไม่ได้ผูกกับช่องไหนเลย → "หมวด · ชื่อเมนู" */
+    public List<String> missing() {
+        web();
+        List<String> out = new ArrayList<>();
+        for (String n : webNames) if (find(n) == null) out.add(webCat.get(n) + " · " + n);
+        List<String> opts = allOptNames();
+        for (String n0 : host.orderNames()) {
+            String n = norm(n0);
+            if (n.isEmpty() || opts.contains(n) || webNames.contains(n) || knownName(n)) continue;
+            if (find(n) == null) out.add("จากออเดอร์ · " + n);
+        }
+        return out;
     }
 
     public void teachPop() {
@@ -438,8 +499,8 @@ public class AutoKey {
                 if (pts.size() == 2) return "③ แตะกลาง \"ช่องแรกของแถวที่ 2\"";
                 return "กรอบม่วงตรงกับช่องเมนูไหม? ปรับจำนวนช่อง/แถว แล้วกด ✓ บันทึก";
             case M_PAGE:
-                if (tabPt == null) return "① แตะที่ \"แท็บของหมวดนี้\" บนแถบหมวดด้านบน";
-                if (candI < cand.size()) return "แตะช่องของ: " + cand.get(candI) + "  (" + (candI + 1) + "/" + cand.size() + ")";
+                if (tabPt == null) return "① เลือกหมวดที่จะสอน (ปุ่มม่วง) แล้วแตะที่ \"แท็บของหมวดนี้\" บนแถบหมวดของ POS";
+                if (candI < cand.size()) return (candCat.isEmpty() ? "" : "[" + candCat + "] ") + "แตะช่องของ: " + cand.get(candI) + "  (" + (candI + 1) + "/" + cand.size() + ")";
                 return "ครบทุกเมนูแล้ว — กด ✓ บันทึก";
             case M_POP:
                 if (pts.size() < POP_LABELS.length) return "แตะ: " + POP_LABELS[pts.size()];
@@ -472,6 +533,14 @@ public class AutoKey {
             TextView r1 = pbtn("แถว −", 0xFF3A4150); Fx.onTap(r1, () -> { rows = Math.max(1, rows - 1); refresh(); }); bar.addView(r1);
             TextView rv = pbtn(String.valueOf(rows), PURPLE); bar.addView(rv);
             TextView r2 = pbtn("+", 0xFF3A4150); Fx.onTap(r2, () -> { rows = Math.min(8, rows + 1); refresh(); }); bar.addView(r2);
+        }
+        if (mode == M_PAGE && bindOrder.isEmpty() && !webCats.isEmpty()) {
+            List<String> cs = new ArrayList<>(webCats); cs.add("");
+            for (final String cc : cs) {
+                TextView cb = pbtn(cc.isEmpty() ? "ทุกหมวด" : cc, cc.equals(candCat) ? PURPLE : 0xFF3A4150);
+                Fx.onTap(cb, () -> { candCat = cc; buildCand(); refresh(); });
+                bar.addView(cb);
+            }
         }
         if (mode == M_PAGE && tabPt != null && candI < cand.size()) {
             final String cur = cand.get(candI);

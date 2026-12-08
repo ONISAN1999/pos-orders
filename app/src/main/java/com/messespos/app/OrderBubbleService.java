@@ -1853,6 +1853,7 @@ public class OrderBubbleService extends Service {
         // ---- 🤖 คีย์เข้า Wongnai POS อัตโนมัติ (จำตำแหน่ง) ----
         {
             final AutoKey a = ak();
+            a.refreshWeb(null);   // ดึงรายชื่อเมนูล่าสุดไว้ใช้รอบถัดไป
             LinearLayout kb = col(this);
             kb.setBackground(card(14));
             kb.setPadding(dp(this, 16), dp(this, 12), dp(this, 14), dp(this, 12));
@@ -1897,8 +1898,11 @@ public class OrderBubbleService extends Service {
                 pr.setPadding(0, dp(this, 10), 0, 0);
                 LinearLayout pc = col(this);
                 pc.addView(text(this, "③ " + a.pageLabel(pi), 13.5f, true, TXT));
-                TextView pmn = text(this, a.pageMenus(pi), 11.5f, false, MUTED);
-                pmn.setMaxLines(3);
+                StringBuilder pb = new StringBuilder();
+                for (String ln : a.pageMenuList(pi)) { if (pb.length() > 0) pb.append("\n"); pb.append("•  ").append(ln); }
+                TextView pmn = text(this, pb.toString(), 12.5f, false, 0xFF3A4150);
+                pmn.setLineSpacing(dp(this, 3), 1f);
+                pmn.setPadding(dp(this, 6), dp(this, 4), 0, 0);
                 pc.addView(pmn);
                 pr.addView(pc, lpw(1));
                 TextView re = lchip("สอนใหม่", 0xFFF1F2F5, TXT);
@@ -1909,6 +1913,24 @@ public class OrderBubbleService extends Service {
                 Fx.onTap(rm, () -> { a.removePage(pidx); openWorkspace(T_SET); });
                 pr.addView(rm, rml);
                 kb.addView(pr, lp(MATCH, WRAP));
+            }
+            // ---- เมนูที่ยังไม่ได้ผูก (ต้องทำต่อ) ----
+            {
+                List<String> miss = a.missing();
+                LinearLayout mb = col(this);
+                mb.setBackground(glass(this, miss.isEmpty() ? GREEN_SOFT : RED_SOFT, 12, miss.isEmpty() ? GREEN_C : RED_C));
+                mb.setPadding(dp(this, 14), dp(this, 10), dp(this, 14), dp(this, 10));
+                mb.addView(text(this, miss.isEmpty() ? "✅ ผูกครบทุกเมนูแล้ว" : "⚠️ ยังไม่ได้ผูก " + miss.size() + " เมนู — ต้องสอนเพิ่ม (ระหว่างนี้แอปจะแจ้งให้คีย์เอง)", 13.5f, true, miss.isEmpty() ? GREEN_C : RED_C));
+                if (!miss.isEmpty()) {
+                    StringBuilder msb = new StringBuilder();
+                    for (String ln : miss) { if (msb.length() > 0) msb.append("\n"); msb.append("•  ").append(ln); }
+                    TextView mt2 = text(this, msb.toString(), 12.5f, false, 0xFF7F1D1D);
+                    mt2.setLineSpacing(dp(this, 3), 1f);
+                    mt2.setPadding(dp(this, 6), dp(this, 6), 0, 0);
+                    mb.addView(mt2);
+                }
+                LinearLayout.LayoutParams mbl = lp(MATCH, WRAP); mbl.topMargin = dp(this, 12);
+                kb.addView(mb, mbl);
             }
             LinearLayout k2 = row(this);
             k2.setPadding(0, dp(this, 10), 0, 0);
