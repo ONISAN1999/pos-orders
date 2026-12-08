@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">POS ออเดอร์</string>
     <color name="ic_launcher_background">#F05A28</color>
-    <string name="tap_desc">ให้แอป POS ออเดอร์ แตะหน้าจอ Wongnai POS ตามตำแหน่งที่สอนไว้ เพื่อคีย์ออเดอร์แทนพนักงาน (แอปไม่อ่านข้อมูลบนหน้าจอ)</string>
+    <string name="tap_desc">ให้แอป POS ออเดอร์ แตะหน้าจอ Wongnai POS ตามตำแหน่งที่สอนไว้ เพื่อคีย์ออเดอร์แทนพนักงาน และหาช่อง \"เพิ่มโน้ต\" เพื่อใส่ที่อยู่ลูกค้าในรายการค่าส่ง (แอปไม่เก็บหรือส่งข้อมูลบนหน้าจอออกไปไหน)</string>
     <string name="tap_label">POS ออเดอร์ · คีย์อัตโนมัติ</string>
 </resources>
