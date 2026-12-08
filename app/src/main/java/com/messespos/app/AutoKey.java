@@ -856,12 +856,25 @@ public class AutoKey {
             t.setPadding(0, dp(c, 4), 0, 0); t.setMaxWidth(dp(c, 520));
             box.addView(t);
         }
-        LinearLayout r = row(c);
+        final LinearLayout r = row(c);
         r.addView(box);
-        TextView ok = pbtn("ปิด", stopped ? RED : GREEN);
-        Fx.onTap(ok, () -> { removePill(); host.bubbles(true); });
+        final boolean auto = !stopped && manual.isEmpty();   // คีย์ครบไม่มีอะไรค้าง → ปิดเองใน 10 วิ
+        final TextView ok = pbtn(auto ? "ปิด (10)" : "ปิด", stopped ? RED : GREEN);
+        Fx.onTap(ok, () -> { if (pill == r) { removePill(); host.bubbles(true); } });
         r.addView(ok);
         showPill(r);
+        if (auto) {
+            final int[] left = { 10 };
+            final Runnable[] tick = new Runnable[1];
+            tick[0] = () -> {
+                if (pill != r) return;   // ถูกปิดไปแล้ว
+                left[0]--;
+                if (left[0] <= 0) { removePill(); host.bubbles(true); return; }
+                ok.setText("ปิด (" + left[0] + ")");
+                ui.postDelayed(tick[0], 1000);
+            };
+            ui.postDelayed(tick[0], 1000);
+        }
     }
 
     /** ทดสอบแตะ 1 จุดกลางช่องแรก (เช็คว่าสิทธิ์ใช้ได้ + ตำแหน่งตรง) */
