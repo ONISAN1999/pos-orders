@@ -79,6 +79,7 @@ public class AutoKey {
 
     public boolean hasGrid() { return d().optJSONObject("grid") != null; }
     public boolean hasPop() { return d().optJSONObject("pop") != null; }
+    public boolean hasShip() { return d().optJSONObject("ship") != null; }
     private JSONArray pages() {
         JSONArray a = d().optJSONArray("pages");
         if (a == null) { a = new JSONArray(); try { d().put("pages", a); } catch (Exception ignored) {} }
@@ -206,7 +207,10 @@ public class AutoKey {
 
     /* ======================= หน้าต่างสอน ======================= */
 
-    private static final int M_GRID = 1, M_PAGE = 2, M_POP = 3, M_SEQ = 4;
+    private static final int M_GRID = 1, M_PAGE = 2, M_POP = 3, M_SEQ = 4, M_SHIP = 5;
+    private static final String[] SHIP_LABELS = { "แท็บหมวด \"ค่าส่ง\"", "ช่องเมนู \"ค่าส่ง\" (แป้นราคาจะเด้งขึ้น)", "ปุ่มเลข 7", "ปุ่มเลข 9", "ปุ่มเลข 1", "ปุ่ม \"ตกลง\"", "รายการ \"ค่าส่ง\" ในบิลด้านขวา", "ปุ่ม \"แก้ไข\"" };
+    private static final boolean[] SHIP_FWD = { true, true, false, false, false, true, true, true };
+    private static final String[] SHIP_KEYS = { "tab", "tile", "k7", "k9", "k1", "ok", "line", "edit" };
     private static final String[] POP_LABELS = { "ปุ่ม + (เพิ่มจำนวน)", "ปุ่ม \"เพิ่ม\" สีส้ม", "ตัวเลือกแถวที่ 1", "ตัวเลือกแถวที่ 2 (ถ้ามี)", "ตัวเลือกแถวที่ 3 (ถ้ามี)" };
 
     private View pill;                 // แถบเล็ก: เตรียมหน้าจอ / กำลังคีย์ / สรุป
@@ -315,6 +319,39 @@ public class AutoKey {
         arm(hint, () -> { mode = M_SEQ; seqKey = key; seqTitle = title; pts.clear(); openOv(); });
     }
 
+    /** สอนค่าส่ง: หมวดค่าส่ง → ช่องค่าส่ง → แป้นราคา → ตกลง → รายการในบิล → แก้ไข (แตะจริงไปทีละขั้น) */
+    public void teachShip() {
+        if (!TapService.ready()) { Toast.makeText(c, "เปิดสิทธิ์แตะจอก่อน (ปุ่ม ⚠️ ด้านบน)", Toast.LENGTH_LONG).show(); return; }
+        arm("ลบบิลใน Wongnai POS ให้ว่างก่อน แล้วเปิดหน้า \"สั่งและชำระเงิน\" — ตอนสอน แอปจะแตะจริงไปทีละขั้น และใส่ค่าส่งทดลอง 20 บาท", () -> { mode = M_SHIP; pts.clear(); openOv(); });
+    }
+
+    /** ส่งการแตะต่อให้ Wongnai POS จริง (ปิดการรับแตะของชั้นสอนชั่วคราว) */
+    private void forward(final List<float[]> taps) {
+        if (!TapService.ready() || ov == null || taps.isEmpty()) return;
+        ovParams.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        try { wm.updateViewLayout(ov, ovParams); } catch (Exception ignored) {}
+        int t = 180;
+        for (final float[] p : taps) { ui.postDelayed(() -> TapService.tap(p[0], p[1]), t); t += 450; }
+        ui.postDelayed(() -> {
+            if (ov == null) return;
+            ovParams.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            try { wm.updateViewLayout(ov, ovParams); } catch (Exception ignored) {}
+        }, t + 150);
+    }
+
+    /** ตำแหน่งปุ่มเลขบนแป้นราคา คำนวณจากปุ่ม 7, 9, 1 */
+    private static float[] digitKey(float[] k7, float[] k9, float[] k1, char ch) {
+        float dx = (k9[0] - k7[0]) / 2f, dy = (k1[1] - k7[1]) / 2f;
+        int col, rw;
+        switch (ch) {
+            case '7': col = 0; rw = 0; break; case '8': col = 1; rw = 0; break; case '9': col = 2; rw = 0; break;
+            case '4': col = 0; rw = 1; break; case '5': col = 1; rw = 1; break; case '6': col = 2; rw = 1; break;
+            case '1': col = 0; rw = 2; break; case '2': col = 1; rw = 2; break; case '3': col = 2; rw = 2; break;
+            default: col = 1; rw = 3;
+        }
+        return new float[]{ k7[0] + col * dx, k7[1] + rw * dy };
+    }
+
     private void openOv() {
         removeOv();
         ov = new FrameLayout(c);
@@ -354,6 +391,9 @@ public class AutoKey {
             case M_POP:
                 if (pts.size() < POP_LABELS.length) return "แตะ: " + POP_LABELS[pts.size()];
                 return "ครบแล้ว — กด ✓ บันทึก";
+            case M_SHIP:
+                if (pts.size() < SHIP_LABELS.length) return (pts.size() + 1) + "/" + SHIP_LABELS.length + " แตะ: " + SHIP_LABELS[pts.size()];
+                return "ครบแล้ว — กด ✓ บันทึก (แล้วลบบิลทดลองใน POS ทิ้ง)";
             default:
                 return seqTitle + " — แตะตามลำดับที่ต้องกด (" + pts.size() + " จุด) แล้วกด ✓ บันทึก";
         }
@@ -432,8 +472,23 @@ public class AutoKey {
             case M_POP:
                 if (pts.size() < POP_LABELS.length) pts.add(new float[]{ x, y });
                 break;
+            case M_SHIP:
+                if (pts.size() >= SHIP_LABELS.length) break;
+                pts.add(new float[]{ x, y });
+                List<float[]> fw = new ArrayList<>();
+                if (SHIP_FWD[pts.size() - 1]) fw.add(new float[]{ x, y });
+                if (pts.size() == 5) {   // ได้ปุ่ม 7, 9, 1 ครบ → ใส่ราคาทดลอง 20 ให้เอง
+                    fw.add(digitKey(pts.get(2), pts.get(3), pts.get(4), '2'));
+                    fw.add(digitKey(pts.get(2), pts.get(3), pts.get(4), '0'));
+                }
+                forward(fw);
+                break;
             default:
-                if (pts.size() < 12) pts.add(new float[]{ x, y });
+                if (pts.size() < 12) {
+                    pts.add(new float[]{ x, y });
+                    List<float[]> one = new ArrayList<>(); one.add(new float[]{ x, y });
+                    forward(one);   // ขั้นตอนเริ่มบิล/จบบิล: แตะจริงไปด้วย เพื่อให้เห็นหน้าจอขั้นถัดไป
+                }
         }
         refresh();
     }
@@ -480,6 +535,11 @@ public class AutoKey {
                 p.put("plus", pt(pts.get(0))); p.put("add", pt(pts.get(1)));
                 for (int i = 2; i < pts.size(); i++) if (pts.get(i) != null) p.put("o" + (i - 2), pt(pts.get(i)));
                 d().put("pop", p);
+            } else if (mode == M_SHIP) {
+                if (pts.size() < SHIP_LABELS.length) { Toast.makeText(c, "ยังแตะไม่ครบ " + SHIP_LABELS.length + " ขั้น", Toast.LENGTH_SHORT).show(); return; }
+                JSONObject sh = new JSONObject();
+                for (int i = 0; i < SHIP_KEYS.length; i++) sh.put(SHIP_KEYS[i], pt(pts.get(i)));
+                d().put("ship", sh);
             } else {
                 JSONArray a = new JSONArray();
                 for (float[] p : pts) if (p != null) a.put(pt(p));
@@ -576,6 +636,8 @@ public class AutoKey {
                 pin(cv, tabPt, "แท็บหมวด", ORANGE);
             } else if (mode == M_POP) {
                 for (int i = 0; i < pts.size(); i++) pin(cv, pts.get(i), POP_LABELS[i], i < 2 ? ORANGE : PURPLE);
+            } else if (mode == M_SHIP) {
+                for (int i = 0; i < pts.size(); i++) pin(cv, pts.get(i), String.valueOf(i + 1), ORANGE);
             } else {
                 for (int i = 0; i < pts.size(); i++) pin(cv, pts.get(i), String.valueOf(i + 1), ORANGE);
             }
@@ -584,7 +646,7 @@ public class AutoKey {
 
     /* ======================= คีย์จริง ======================= */
 
-    private static class Step { float x, y; String label; int wait; Step(float[] p, String l, int w) { x = p[0]; y = p[1]; label = l; wait = w; } }
+    private static class Step { float x, y; String label; int wait; String text; Step(float[] p, String l, int w) { x = p[0]; y = p[1]; label = l; wait = w; } }
 
     private boolean abort = false;
     public int speed() { return Cloud.prefs(c).getInt("ak_speed", 600); }
@@ -598,7 +660,7 @@ public class AutoKey {
     }
 
     /** เริ่มคีย์ออเดอร์ 1 ใบ — คืน false ถ้ายังไม่พร้อม (และแจ้งเหตุผลแล้ว) */
-    public boolean run(List<String> lines, String label) {
+    public boolean run(List<String> lines, String label, String place) {
         if (busy()) return false;
         if (!TapService.ready()) { Toast.makeText(c, "ยังไม่ได้เปิดสิทธิ์ \"การช่วยเหลือพิเศษ\" ให้ POS ออเดอร์ — เปิดในหน้าตั้งค่าที่กำลังจะขึ้น", Toast.LENGTH_LONG).show(); openAccessSettings(); return false; }
         if (!hasGrid() || pageCount() == 0) { Toast.makeText(c, "ยังไม่ได้สอนตำแหน่งเมนู — ไปที่ ตั้งค่า > คีย์อัตโนมัติ", Toast.LENGTH_LONG).show(); return false; }
@@ -609,6 +671,35 @@ public class AutoKey {
         int keyed = 0;
         JSONArray st = d().optJSONArray("start");
         if (st != null) for (int i = 0; i < st.length(); i++) { float[] p = jp(st.optJSONArray(i)); if (p != null) steps.add(new Step(p, "เริ่มบิล", sp + 300)); }
+        // ---- ค่าส่ง (คีย์ก่อนเมนู เพื่อให้เป็นรายการแรกของบิล → ตำแหน่งคงที่) ----
+        int fee = -1;
+        for (String ln : lines) {
+            String t = ln == null ? "" : ln.trim();
+            if (!t.startsWith("ค่าส่ง")) continue;
+            java.util.regex.Matcher fm = java.util.regex.Pattern.compile("(\\d[\\d,]*)\\s*บาท").matcher(t);
+            if (fm.find()) { try { fee = Integer.parseInt(fm.group(1).replace(",", "")); } catch (Exception ignored) {} }
+        }
+        boolean shipKeyed = false;
+        if (fee > 0) {
+            JSONObject sh = d().optJSONObject("ship");
+            if (sh == null) manual.add("ค่าส่ง " + fee + " บาท (ยังไม่ได้สอนค่าส่ง)");
+            else {
+                float[] k7 = jp(sh.optJSONArray("k7")), k9 = jp(sh.optJSONArray("k9")), k1 = jp(sh.optJSONArray("k1"));
+                steps.add(new Step(jp(sh.optJSONArray("tab")), "หมวดค่าส่ง", sp + 400));
+                steps.add(new Step(jp(sh.optJSONArray("tile")), "ค่าส่ง", sp + 500));
+                for (char ch : String.valueOf(fee).toCharArray()) steps.add(new Step(digitKey(k7, k9, k1, ch), "ค่าส่ง " + fee, Math.max(300, sp / 2)));
+                steps.add(new Step(jp(sh.optJSONArray("ok")), "ตกลง", sp + 500));
+                String addr = place == null ? "" : place.trim();
+                if (!addr.isEmpty()) {
+                    steps.add(new Step(jp(sh.optJSONArray("line")), "เปิดรายการค่าส่ง", sp + 600));
+                    Step ts = new Step(jp(sh.optJSONArray("edit")), "ใส่ที่อยู่: " + addr, sp);
+                    ts.text = addr;
+                    steps.add(ts);
+                    steps.add(new Step(jp(sh.optJSONArray("edit")), "แก้ไข", sp + 500));
+                }
+                shipKeyed = true;
+            }
+        }
         JSONObject pop = d().optJSONObject("pop");
         List<String> optNames = allOptNames();
         int curPage = -1;
@@ -644,8 +735,9 @@ public class AutoKey {
             if (!extra.isEmpty()) manual.add("โน้ตของ " + it.name + ": " + extra);
         }
         JSONArray en = d().optJSONArray("end");
-        if (keyed > 0 && en != null) for (int i = 0; i < en.length(); i++) { float[] p = jp(en.optJSONArray(i)); if (p != null) steps.add(new Step(p, "จบบิล", sp + 300)); }
-        if (keyed == 0) { Toast.makeText(c, "ออเดอร์นี้ไม่มีเมนูที่สอนตำแหน่งไว้เลย", Toast.LENGTH_LONG).show(); return false; }
+        if ((keyed > 0 || shipKeyed) && en != null) for (int i = 0; i < en.length(); i++) { float[] p = jp(en.optJSONArray(i)); if (p != null) steps.add(new Step(p, "จบบิล", sp + 300)); }
+        if (keyed == 0 && !shipKeyed) { Toast.makeText(c, "ออเดอร์นี้ไม่มีเมนูที่สอนตำแหน่งไว้เลย", Toast.LENGTH_LONG).show(); return false; }
+        final String shipTxt = shipKeyed ? " + ค่าส่ง " + fee : "";
 
         abort = false;
         host.bubbles(false);
@@ -663,11 +755,13 @@ public class AutoKey {
         final int[] i = { 0 };
         final Runnable[] next = new Runnable[1];
         next[0] = () -> {
-            if (abort || i[0] >= total || !TapService.ready()) { finish(abort ? "⏹ หยุดแล้วที่ขั้น " + i[0] + "/" + total : "✅ คีย์ครบ " + keyedF + " เมนู", manual, abort); return; }
+            if (abort || i[0] >= total || !TapService.ready()) { finish(abort ? "⏹ หยุดแล้วที่ขั้น " + i[0] + "/" + total : "✅ คีย์ครบ " + keyedF + " เมนู" + shipTxt, manual, abort); return; }
             Step s = steps.get(i[0]);
             i[0]++;
             tv.setText("🤖 " + i[0] + "/" + total + " · " + s.label);
-            if (!TapService.tap(s.x, s.y)) { finish("⚠️ แตะไม่สำเร็จที่ขั้น " + i[0] + " — หยุด", manual, true); return; }
+            if (s.text != null) {
+                if (!TapService.setText(s.text)) manual.add("พิมพ์ที่อยู่ในโน้ตค่าส่งเอง: " + s.text);
+            } else if (!TapService.tap(s.x, s.y)) { finish("⚠️ แตะไม่สำเร็จที่ขั้น " + i[0] + " — หยุด", manual, true); return; }
             ui.postDelayed(next[0], s.wait);
         };
         ui.postDelayed(next[0], 700);

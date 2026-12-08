@@ -1885,6 +1885,10 @@ public class OrderBubbleService extends Service {
             LinearLayout.LayoutParams g4l = lp(WRAP, WRAP); g4l.leftMargin = dp(this, 6);
             Fx.onTap(g4, () -> { closePanel(); a.teachSeq("end", "⏹ จบบิล", "เปิดหน้าสั่งและชำระเงินของ Wongnai POS — จะสอนจุดที่ต้องกดหลังคีย์เมนูครบ เช่น \"ส่งค้างไว้\" (ห้ามสอนปุ่มชำระเงิน)"); });
             k1.addView(g4, g4l);
+            TextView g5 = lchip((a.hasShip() ? "✅ " : "④ ") + "🛵 ค่าส่ง + ที่อยู่", a.hasShip() ? GREEN_SOFT : PURPLE, a.hasShip() ? GREEN_C : WHITE);
+            LinearLayout.LayoutParams g5l = lp(WRAP, WRAP); g5l.leftMargin = dp(this, 6);
+            Fx.onTap(g5, () -> { closePanel(); a.teachShip(); });
+            k1.addView(g5, g5l);
             kb.addView(k1, lp(MATCH, WRAP));
 
             for (int pi = 0; pi < a.pageCount(); pi++) {
@@ -2472,7 +2476,7 @@ public class OrderBubbleService extends Service {
     }
     private void autoKeyOrder(Order o) {
         closePanel();
-        boolean ok = ak().run(o.lines, (o.no.isEmpty() ? "" : "#" + o.no + " ") + o.place);
+        boolean ok = ak().run(o.lines, (o.no.isEmpty() ? "" : "#" + o.no + " ") + o.place, o.place);
         if (!ok && !bubblesHidden) { selId = o.id; ui.postDelayed(() -> { if (panel == null) openWorkspace(T_ORDERS); }, 300); }
     }
 
