@@ -95,16 +95,38 @@ public class AutoKey {
         return new float[]{ (float) (g.optDouble("x0") + (idx % cols) * g.optDouble("dx")), (float) (g.optDouble("y0") + (idx / cols) * g.optDouble("dy")) };
     }
 
-    /** หาเมนูในหมวดที่สอนไว้ → {หมวด, ช่อง} หรือ null */
+    /** ชื่อแบบย่อไว้เทียบ: ตัดวงเล็บเหลี่ยม ช่องว่าง และคำว่า ไซต์/ไซส์ ออก (ชื่อใน Messes กับใน Owner สะกดไม่เหมือนกัน) */
+    private static String key(String s) {
+        return norm(s).toLowerCase().replace("[", "").replace("]", "").replace("ไซต์", "").replace("ไซส์", "").replaceAll("\\s+", "");
+    }
+
+    private String lastBound = "";   // ชื่อเมนู (ตามที่ผูกไว้) ของผลการค้นล่าสุด
+
+    /** หาเมนูในหมวดที่สอนไว้ → {หมวด, ช่อง} หรือ null — เทียบตรงตัวก่อน แล้วค่อยเทียบแบบย่อ/มีคำอยู่ข้างใน */
     private int[] find(String name) {
-        String n = norm(name);
+        String n = norm(name), k = key(name);
         JSONArray ps = pages();
+        int[] exact = null, loose = null; String exactN = "", looseN = ""; int looseDiff = Integer.MAX_VALUE; boolean looseTie = false;
         for (int i = 0; i < ps.length(); i++) {
             JSONObject cells = ps.optJSONObject(i) == null ? null : ps.optJSONObject(i).optJSONObject("cells");
             if (cells == null) continue;
             java.util.Iterator<String> it = cells.keys();
-            while (it.hasNext()) { String k = it.next(); if (norm(cells.optString(k)).equals(n)) { try { return new int[]{ i, Integer.parseInt(k) }; } catch (Exception ignored) {} } }
+            while (it.hasNext()) {
+                String ck = it.next(); String cn = norm(cells.optString(ck)); int ci;
+                try { ci = Integer.parseInt(ck); } catch (Exception e) { continue; }
+                if (cn.equals(n)) { lastBound = cn; return new int[]{ i, ci }; }
+                String kk = key(cn);
+                if (kk.isEmpty() || k.isEmpty()) continue;
+                if (kk.equals(k)) { if (exact == null) { exact = new int[]{ i, ci }; exactN = cn; } continue; }
+                if (k.length() >= 4 && (kk.contains(k) || k.contains(kk))) {
+                    int diff = Math.abs(kk.length() - k.length());
+                    if (diff < looseDiff) { looseDiff = diff; loose = new int[]{ i, ci }; looseN = cn; looseTie = false; }
+                    else if (diff == looseDiff) looseTie = true;
+                }
+            }
         }
+        if (exact != null) { lastBound = exactN; return exact; }
+        if (loose != null && !looseTie) { lastBound = looseN; return loose; }
         return null;
     }
 
@@ -708,18 +730,19 @@ public class AutoKey {
         for (Item it : parse(lines)) {
             int[] at = find(it.name);
             if (at == null) { if (!optNames.contains(it.name)) manual.add("×" + it.qty + " " + it.name + " (ยังไม่ได้สอน)"); continue; }
+            final String bn = lastBound.isEmpty() ? it.name : lastBound;   // ชื่อตามที่ผูกไว้ (ใช้เช็คป๊อปอัป/ตัวเลือก)
             float[] cell = cellCenter(at[1]);
             JSONObject pg = pages().optJSONObject(at[0]);
             if (cell == null || pg == null) { manual.add("×" + it.qty + " " + it.name); continue; }
             if (at[0] != curPage) { steps.add(new Step(new float[]{ (float) pg.optDouble("tx"), (float) pg.optDouble("ty") }, "หมวด", sp + 400)); curPage = at[0]; }
-            if (hasPopup(it.name)) {
+            if (hasPopup(bn)) {
                 if (pop == null) { manual.add("×" + it.qty + " " + it.name + " (ยังไม่ได้สอนปุ่มในป๊อปอัป)"); continue; }
                 steps.add(new Step(cell, it.name, sp + 500));
-                List<String> ol = webOpts.get(it.name);
+                List<String> ol = webOpts.get(bn);
                 List<String> check = ol != null ? ol : optNames;
                 for (String on : check) {
                     if (on.isEmpty() || !it.note.contains(on)) continue;
-                    int r = optRow(it.name, on);
+                    int r = optRow(bn, on);
                     float[] op = r < 0 ? null : jp(pop.optJSONArray("o" + r));
                     if (op != null) steps.add(new Step(op, "+ " + on, sp));
                     else manual.add("ตัวเลือก \"" + on + "\" ของ " + it.name + " (ยังไม่ได้สอนแถวนี้)");
