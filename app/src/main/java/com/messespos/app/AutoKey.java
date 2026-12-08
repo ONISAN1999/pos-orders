@@ -100,13 +100,17 @@ public class AutoKey {
         return norm(s).toLowerCase().replace("[", "").replace("]", "").replace("ไซต์", "").replace("ไซส์", "").replaceAll("\\s+", "");
     }
 
+    /** ชื่อแบบย่อ โดยตัด "ป้ายในวงเล็บเหลี่ยม" ทิ้งทั้งก้อน เช่น "[ แกะ S ] ข้าวหน้ากุ้งแกะไซต์ S" → "ข้าวหน้ากุ้งแกะs" */
+    private static String keyNoTag(String s) { return key(norm(s).replaceAll("\\[[^\\]]*\\]", " ")); }
+
     private String lastBound = "";   // ชื่อเมนู (ตามที่ผูกไว้) ของผลการค้นล่าสุด
 
-    /** หาเมนูในหมวดที่สอนไว้ → {หมวด, ช่อง} หรือ null — เทียบตรงตัวก่อน แล้วค่อยเทียบแบบย่อ/มีคำอยู่ข้างใน */
+    /** หาเมนูในหมวดที่สอนไว้ → {หมวด, ช่อง} หรือ null
+     *  ลำดับ: ตรงตัว → ตรงแบบย่อ → ตรงเมื่อตัดป้าย [..] ออก (ต้องเจอเมนูเดียว ไม่เดาจากคำที่ซ้อนกัน) */
     private int[] find(String name) {
-        String n = norm(name), k = key(name);
+        String n = norm(name), k = key(name), kt = keyNoTag(name);
         JSONArray ps = pages();
-        int[] exact = null, loose = null; String exactN = "", looseN = ""; int looseDiff = Integer.MAX_VALUE; boolean looseTie = false;
+        int[] exact = null, loose = null; String exactN = "", looseN = ""; int looseCount = 0;
         for (int i = 0; i < ps.length(); i++) {
             JSONObject cells = ps.optJSONObject(i) == null ? null : ps.optJSONObject(i).optJSONObject("cells");
             if (cells == null) continue;
@@ -115,18 +119,16 @@ public class AutoKey {
                 String ck = it.next(); String cn = norm(cells.optString(ck)); int ci;
                 try { ci = Integer.parseInt(ck); } catch (Exception e) { continue; }
                 if (cn.equals(n)) { lastBound = cn; return new int[]{ i, ci }; }
-                String kk = key(cn);
-                if (kk.isEmpty() || k.isEmpty()) continue;
+                String kk = key(cn), kkt = keyNoTag(cn);
+                if (k.isEmpty() || kk.isEmpty()) continue;
                 if (kk.equals(k)) { if (exact == null) { exact = new int[]{ i, ci }; exactN = cn; } continue; }
-                if (k.length() >= 4 && (kk.contains(k) || k.contains(kk))) {
-                    int diff = Math.abs(kk.length() - k.length());
-                    if (diff < looseDiff) { looseDiff = diff; loose = new int[]{ i, ci }; looseN = cn; looseTie = false; }
-                    else if (diff == looseDiff) looseTie = true;
+                if (k.length() >= 4 && !kkt.isEmpty() && (kkt.equals(k) || kk.equals(kt) || (!kt.isEmpty() && kkt.equals(kt)))) {
+                    looseCount++; loose = new int[]{ i, ci }; looseN = cn;
                 }
             }
         }
         if (exact != null) { lastBound = exactN; return exact; }
-        if (loose != null && !looseTie) { lastBound = looseN; return loose; }
+        if (loose != null && looseCount == 1) { lastBound = looseN; return loose; }
         return null;
     }
 
