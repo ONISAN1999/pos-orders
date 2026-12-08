@@ -41,7 +41,13 @@ public class TapService extends AccessibilityService {
             if (n == null) return false;
             Bundle b = new Bundle();
             b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, t);
-            return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+            if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) return true;
+            // สำรอง: วางจากคลิปบอร์ด
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) s.getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null) return false;
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("addr", t));
+            n.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+            return n.performAction(AccessibilityNodeInfo.ACTION_PASTE);
         } catch (Exception e) { return false; }
     }
 

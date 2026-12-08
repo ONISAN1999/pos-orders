@@ -208,9 +208,9 @@ public class AutoKey {
     /* ======================= หน้าต่างสอน ======================= */
 
     private static final int M_GRID = 1, M_PAGE = 2, M_POP = 3, M_SEQ = 4, M_SHIP = 5;
-    private static final String[] SHIP_LABELS = { "แท็บหมวด \"ค่าส่ง\"", "ช่องเมนู \"ค่าส่ง\" (แป้นราคาจะเด้งขึ้น)", "ปุ่มเลข 7", "ปุ่มเลข 9", "ปุ่มเลข 1", "ปุ่ม \"ตกลง\"", "รายการ \"ค่าส่ง\" ในบิลด้านขวา", "ปุ่ม \"แก้ไข\"" };
-    private static final boolean[] SHIP_FWD = { true, true, false, false, false, true, true, true };
-    private static final String[] SHIP_KEYS = { "tab", "tile", "k7", "k9", "k1", "ok", "line", "edit" };
+    private static final String[] SHIP_LABELS = { "แท็บหมวด \"ค่าส่ง\"", "ช่องเมนู \"ค่าส่ง\" (แป้นราคาจะเด้งขึ้น)", "ปุ่มเลข 7", "ปุ่มเลข 9", "ปุ่มเลข 1", "ปุ่ม \"ตกลง\"", "รายการ \"ค่าส่ง\" ในบิลด้านขวา", "ช่อง \"เพิ่มโน้ต\" (ที่จะใส่ที่อยู่ลูกค้า)", "ปุ่ม \"แก้ไข\"" };
+    private static final boolean[] SHIP_FWD = { true, true, false, false, false, true, true, false, true };
+    private static final String[] SHIP_KEYS = { "tab", "tile", "k7", "k9", "k1", "ok", "line", "note", "edit" };
     private static final String[] POP_LABELS = { "ปุ่ม + (เพิ่มจำนวน)", "ปุ่ม \"เพิ่ม\" สีส้ม", "ตัวเลือกแถวที่ 1", "ตัวเลือกแถวที่ 2 (ถ้ามี)", "ตัวเลือกแถวที่ 3 (ถ้ามี)" };
 
     private View pill;                 // แถบเล็ก: เตรียมหน้าจอ / กำลังคีย์ / สรุป
@@ -646,7 +646,8 @@ public class AutoKey {
 
     /* ======================= คีย์จริง ======================= */
 
-    private static class Step { float x, y; String label; int wait; String text; Step(float[] p, String l, int w) { x = p[0]; y = p[1]; label = l; wait = w; } }
+    private static class Step { float x, y; String label; int wait; String text; int kind;   // kind: 0 แตะ · 1 ใส่ข้อความ (รอบแรก) · 2 แตะเฉพาะเมื่อยังใส่ไม่ได้ · 3 ใส่ข้อความรอบสอง
+        Step(float[] p, String l, int w) { x = p == null ? -1 : p[0]; y = p == null ? -1 : p[1]; label = l; wait = w; } }
 
     private boolean abort = false;
     public int speed() { return Cloud.prefs(c).getInt("ak_speed", 600); }
@@ -692,9 +693,10 @@ public class AutoKey {
                 String addr = place == null ? "" : place.trim();
                 if (!addr.isEmpty()) {
                     steps.add(new Step(jp(sh.optJSONArray("line")), "เปิดรายการค่าส่ง", sp + 600));
-                    Step ts = new Step(jp(sh.optJSONArray("edit")), "ใส่ที่อยู่: " + addr, sp);
-                    ts.text = addr;
-                    steps.add(ts);
+                    float[] notePt = jp(sh.optJSONArray("note"));
+                    Step t1 = new Step(notePt, "ใส่ที่อยู่: " + addr, sp); t1.text = addr; t1.kind = 1; steps.add(t1);
+                    Step t2 = new Step(notePt, "แตะช่องเพิ่มโน้ต", sp + 400); t2.kind = 2; steps.add(t2);
+                    Step t3 = new Step(notePt, "ใส่ที่อยู่: " + addr, sp); t3.text = addr; t3.kind = 3; steps.add(t3);
                     steps.add(new Step(jp(sh.optJSONArray("edit")), "แก้ไข", sp + 500));
                 }
                 shipKeyed = true;
@@ -753,14 +755,23 @@ public class AutoKey {
         final int total = steps.size();
         final int keyedF = keyed;
         final int[] i = { 0 };
+        final boolean[] textDone = { false };
         final Runnable[] next = new Runnable[1];
         next[0] = () -> {
             if (abort || i[0] >= total || !TapService.ready()) { finish(abort ? "⏹ หยุดแล้วที่ขั้น " + i[0] + "/" + total : "✅ คีย์ครบ " + keyedF + " เมนู" + shipTxt, manual, abort); return; }
             Step s = steps.get(i[0]);
             i[0]++;
             tv.setText("🤖 " + i[0] + "/" + total + " · " + s.label);
-            if (s.text != null) {
-                if (!TapService.setText(s.text)) manual.add("พิมพ์ที่อยู่ในโน้ตค่าส่งเอง: " + s.text);
+            if (s.kind == 1) {
+                textDone[0] = TapService.setText(s.text);
+                if (textDone[0]) { ui.postDelayed(next[0], s.wait); return; }
+                ui.post(next[0]); return;
+            } else if (s.kind == 2) {
+                if (textDone[0] || s.x < 0) { ui.post(next[0]); return; }
+                TapService.tap(s.x, s.y);
+            } else if (s.kind == 3) {
+                if (!textDone[0]) { textDone[0] = TapService.setText(s.text); if (!textDone[0]) manual.add("พิมพ์ที่อยู่ในโน้ตค่าส่งเอง: " + s.text); }
+                else { ui.post(next[0]); return; }
             } else if (!TapService.tap(s.x, s.y)) { finish("⚠️ แตะไม่สำเร็จที่ขั้น " + i[0] + " — หยุด", manual, true); return; }
             ui.postDelayed(next[0], s.wait);
         };
